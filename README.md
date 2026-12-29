@@ -1,5 +1,7 @@
 # Intel AC 8265 的 AirDrop 诊断与 Sequoia 驱动构建
 
+[V1.7（D8）实机检查记录](docs/V1.7-diagnostics.md) 包含完整启动参数、MX150 断电检查、ACPI 唤醒事件和复测建议。标签保留原始驱动基线。
+
 本仓库记录 MateBook X Pro 2018（MACH-W29、Intel AC 8265）在 macOS Sequoia 15.8.5 上的 AWDL 排查过程。D4 修复了接收时误拒正常 A-MSDU 聚合帧的问题。Mac → iPhone 方向，D7 启用 LQ 速率表后观察到多帧响应，**D8 增开 2×2 MIMO 后首测达到 4.68 MB/s**，尚需复测和反向验证。
 
 [构建工作流](.github/workflows/build.yml) 固定上游 ForbiddenItlwm 修订版 `0540614764c49abba36532c0d2d7cf01e68df804`，运行 [diag](diag) 中的测试，通过 [apply.py](diag/apply.py) 应用改动，仅构建并校验 Sequoia x86_64 驱动，不提供整套 EFI。
