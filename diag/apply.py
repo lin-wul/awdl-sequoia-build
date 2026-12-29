@@ -42,4 +42,67 @@ replace("rx.cpp",anchor,anchor+"""
         controller->setProperty("ITLAWDLIwm8265Contiguous", rx8265.contiguous, 32);
         controller->setProperty("ITLAWDLIwm8265Ambiguous", rx8265.ambiguous, 32);
         controller->setProperty("ITLAWDLIwm8265Large", rx8265.large, 32);
+        controller->setProperty("ITLAWDLIwm8265MalTotal", rx8265.malTotal, 32);
+        controller->setProperty("ITLAWDLIwm8265MalIneligible", rx8265.malIneligible, 32);
+        controller->setProperty("ITLAWDLIwm8265MalNoStream", rx8265.malNoStream, 32);
+        controller->setProperty("ITLAWDLIwm8265MalOutside", rx8265.malOutside, 32);
+        controller->setProperty("ITLAWDLIwm8265MalRepeat", rx8265.malRepeat, 32);
+        controller->setProperty("ITLAWDLIwm8265MalAlreadyValid", rx8265.malAlreadyValid, 32);
+        controller->setProperty("ITLAWDLIwm8265MalQueued", rx8265.malQueued, 32);
+        controller->setProperty("ITLAWDLIwm8265MalSuperseded", rx8265.malSuperseded, 32);
+        controller->setProperty("ITLAWDLIwm8265MalDiscarded", rx8265.malDiscarded, 32);
+        controller->setProperty("ITLAWDLIwm8265MalMatched", rx8265.malMatched, 32);
+        controller->setProperty("ITLAWDLIwm8265MalBefore", rx8265.malBefore, 32);
+        controller->setProperty("ITLAWDLIwm8265MalAfter", rx8265.malAfter, 32);
+        controller->setProperty("ITLAWDLIwm8265MalPending", rx8265.malPending, 32);
+        controller->setProperty("ITLAWDLIwm8265MalRecovered", rx8265.malRecovered, 32);
+        controller->setProperty("ITLAWDLIwm8265MalExpired", rx8265.malExpired, 32);
+        controller->setProperty("ITLAWDLIwm8265MalLastSn", rx8265.malLastSn, 32);
+        controller->setProperty("ITLAWDLIwm8265MalLastTid", rx8265.malLastTid, 32);
+        controller->setProperty("ITLAWDLIwm8265BadShortHeader", rx8265.bad[Legacy8265Stats::BadShortHeader], 32);
+        controller->setProperty("ITLAWDLIwm8265GapShortHeader", rx8265.byGap[Legacy8265Stats::BadShortHeader], 32);
+        controller->setProperty("ITLAWDLIwm8265BadAction", rx8265.bad[Legacy8265Stats::BadAction], 32);
+        controller->setProperty("ITLAWDLIwm8265GapAction", rx8265.byGap[Legacy8265Stats::BadAction], 32);
+        controller->setProperty("ITLAWDLIwm8265BadOtherType", rx8265.bad[Legacy8265Stats::BadOtherType], 32);
+        controller->setProperty("ITLAWDLIwm8265GapOtherType", rx8265.byGap[Legacy8265Stats::BadOtherType], 32);
+        controller->setProperty("ITLAWDLIwm8265BadFragment", rx8265.bad[Legacy8265Stats::BadFragment], 32);
+        controller->setProperty("ITLAWDLIwm8265GapFragment", rx8265.byGap[Legacy8265Stats::BadFragment], 32);
+        controller->setProperty("ITLAWDLIwm8265BadProtected", rx8265.bad[Legacy8265Stats::BadProtected], 32);
+        controller->setProperty("ITLAWDLIwm8265GapProtected", rx8265.byGap[Legacy8265Stats::BadProtected], 32);
+        controller->setProperty("ITLAWDLIwm8265BadOrdered", rx8265.bad[Legacy8265Stats::BadOrdered], 32);
+        controller->setProperty("ITLAWDLIwm8265GapOrdered", rx8265.byGap[Legacy8265Stats::BadOrdered], 32);
+        controller->setProperty("ITLAWDLIwm8265BadAmsdu", rx8265.bad[Legacy8265Stats::BadAmsdu], 32);
+        controller->setProperty("ITLAWDLIwm8265GapAmsdu", rx8265.byGap[Legacy8265Stats::BadAmsdu], 32);
+        controller->setProperty("ITLAWDLIwm8265BadShortPayload", rx8265.bad[Legacy8265Stats::BadShortPayload], 32);
+        controller->setProperty("ITLAWDLIwm8265GapShortPayload", rx8265.byGap[Legacy8265Stats::BadShortPayload], 32);
+        controller->setProperty("ITLAWDLIwm8265BadOuterLength", rx8265.bad[Legacy8265Stats::BadOuterLength], 32);
+        controller->setProperty("ITLAWDLIwm8265GapOuterLength", rx8265.byGap[Legacy8265Stats::BadOuterLength], 32);
+        controller->setProperty("ITLAWDLIwm8265BadOuterPadCandidate", rx8265.bad[Legacy8265Stats::BadOuterPadCandidate], 32);
+        controller->setProperty("ITLAWDLIwm8265GapOuterPadCandidate", rx8265.byGap[Legacy8265Stats::BadOuterPadCandidate], 32);
+        controller->setProperty("ITLAWDLIwm8265BadLlc", rx8265.bad[Legacy8265Stats::BadLlc], 32);
+        controller->setProperty("ITLAWDLIwm8265GapLlc", rx8265.byGap[Legacy8265Stats::BadLlc], 32);
+        controller->setProperty("ITLAWDLIwm8265BadAwdlHeader", rx8265.bad[Legacy8265Stats::BadAwdlHeader], 32);
+        controller->setProperty("ITLAWDLIwm8265GapAwdlHeader", rx8265.byGap[Legacy8265Stats::BadAwdlHeader], 32);
+        controller->setProperty("ITLAWDLIwm8265BadIpShort", rx8265.bad[Legacy8265Stats::BadIpShort], 32);
+        controller->setProperty("ITLAWDLIwm8265GapIpShort", rx8265.byGap[Legacy8265Stats::BadIpShort], 32);
+        controller->setProperty("ITLAWDLIwm8265BadIpOversize", rx8265.bad[Legacy8265Stats::BadIpOversize], 32);
+        controller->setProperty("ITLAWDLIwm8265GapIpOversize", rx8265.byGap[Legacy8265Stats::BadIpOversize], 32);
+        controller->setProperty("ITLAWDLIwm8265BadIpVersion", rx8265.bad[Legacy8265Stats::BadIpVersion], 32);
+        controller->setProperty("ITLAWDLIwm8265GapIpVersion", rx8265.byGap[Legacy8265Stats::BadIpVersion], 32);
+        controller->setProperty("ITLAWDLIwm8265BadIpTruncated", rx8265.bad[Legacy8265Stats::BadIpTruncated], 32);
+        controller->setProperty("ITLAWDLIwm8265GapIpTruncated", rx8265.byGap[Legacy8265Stats::BadIpTruncated], 32);
+        controller->setProperty("ITLAWDLIwm8265BadIpExtra", rx8265.bad[Legacy8265Stats::BadIpExtra], 32);
+        controller->setProperty("ITLAWDLIwm8265GapIpExtra", rx8265.byGap[Legacy8265Stats::BadIpExtra], 32);
+        controller->setProperty("ITLAWDLIwm8265BadIpPadCandidate", rx8265.bad[Legacy8265Stats::BadIpPadCandidate], 32);
+        controller->setProperty("ITLAWDLIwm8265GapIpPadCandidate", rx8265.byGap[Legacy8265Stats::BadIpPadCandidate], 32);
+        controller->setProperty("ITLAWDLIwm8265BadUnclassified", rx8265.bad[Legacy8265Stats::BadUnclassified], 32);
+        controller->setProperty("ITLAWDLIwm8265GapUnclassified", rx8265.byGap[Legacy8265Stats::BadUnclassified], 32);
     }""")
+anchor="        case IwmRxKind::Malformed:\n            ++rx.malformed;"
+replace("rx.cpp",anchor,anchor+"""
+            if (!desc && legacy8265 && awdlRxDiag && !sc->sc_mqrx_supported) {
+                uint64_t ticks = 0, ns = 0;
+                clock_get_uptime(&ticks);
+                absolutetime_to_nanoseconds(ticks, &ns);
+                rx8265.reject(bytes, mbuf_len(m), ns);
+            }""")
