@@ -3,6 +3,7 @@ from shutil import copyfile
 base = Path("itlwm/hal_iwm")
 copyfile("../diag/Legacy8265Stats.hpp", base/"Legacy8265Stats.hpp")
 copyfile("../diag/Amsdu8265Stats.hpp", base/"Amsdu8265Stats.hpp")
+copyfile("../diag/Tx8265Stats.hpp", base/"Tx8265Stats.hpp")
 def replace(file, anchor, code):
     p = base/file
     src = p.read_bytes()
@@ -10,11 +11,13 @@ def replace(file, anchor, code):
     p.write_bytes(src.replace(anchor.encode(), code.encode()))
 replace("ItlIwm.hpp", '#include "IwmAWDLRoc.hpp"', '''#include "IwmAWDLRoc.hpp"
 #include "Legacy8265Stats.hpp"
-#include "Amsdu8265Stats.hpp"''')
+#include "Amsdu8265Stats.hpp"
+#include "Tx8265Stats.hpp"''')
 replace("ItlIwm.hpp", "    bool awdlRxDiag = false;", """    bool awdlRxDiag = false;
     bool legacy8265 = false;
     Legacy8265Stats rx8265{};
-    Amsdu8265Stats amsdu8265{};""")
+    Amsdu8265Stats amsdu8265{};
+    Tx8265Stats tx8265{};""")
 case = "        case PCI_PRODUCT_INTEL_WL_8265_1:"
 replace("mac80211.cpp",case,case+"""
 #if defined(ITL_AWDL_NATIVE) && defined(AIRPORT_VTD)
@@ -146,3 +149,59 @@ replace("rx.cpp", anchor, """    if (aggregate.count) {
     }
 
 """ + anchor)
+
+anchor = "    iwm_update_sched(sc, ring->qid, ring->cur, tx->sta_id, le16toh(tx->len));"
+replace("mac80211.cpp", anchor, anchor + """
+#if defined(ITL_AWDL_NATIVE) && defined(AIRPORT_VTD)
+    if (awdl && !rocLifetime && legacy8265 && awdlRxDiag && !sc->sc_mqrx_supported &&
+        type == IEEE80211_FC0_TYPE_DATA && (flags & IWM_TX_CMD_FLG_ACK))
+        tx8265.enqueue(awdlAgg, ring->queued + 1, flags & IWM_TX_CMD_FLG_STA_RATE,
+                       flags & IWM_TX_CMD_FLG_AGG_START);
+#endif""")
+anchor = """    if (qid == awdlAggQueue && awdlBaStaApplied &&
+        awdlTx.generation == sc->sc_generation) {"""
+replace("mac80211.cpp", anchor, anchor + """
+        if (legacy8265 && awdlRxDiag && !sc->sc_mqrx_supported) {
+            const uint32_t reportedRate = le32toh(tx_resp->initial_rate);
+            tx8265.response(tx_resp->frame_count, reportedRate, tx_resp->failure_frame,
+                tx_resp->failure_rts, le16toh(tx_resp->wireless_media_time),
+                reportedRate & RATE_MCS_HT_MSK, reportedRate & RATE_MCS_VHT_MSK);
+        }""")
+anchor = """    if (iwm_aw_sync_wait(now, &holdUS, !dataActive))
+        return 0;"""
+replace("mac80211.cpp", anchor, """    const bool diagTx = legacy8265 && awdlRxDiag && !sc->sc_mqrx_supported;
+    const bool held = iwm_aw_sync_wait(now, &holdUS, !dataActive);
+    if (diagTx) tx8265.tick(now, dataActive, held);
+    if (held)
+        return 0;
+    const uint32_t previousData = awdlTx.data;""")
+anchor = """        const auto built = itlAWDLBuildTransmit(getController(), &packet);
+        if (built != kIOReturnSuccess || !packet) {"""
+replace("mac80211.cpp", anchor, anchor + """
+            if (diagTx && dataActive) {
+                if (built == kIOReturnNotFound) {
+                    if (!sent) ++tx8265.noPacket;
+                } else {
+                    ++tx8265.buildErrors;
+                }
+            }""")
+anchor = """    (void)itlAWDLServiceTransmit(getController());
+    return 0;
+}
+
+void ItlIwm::
+iwm_awdl_tx_publish()"""
+replace("mac80211.cpp", anchor, """    if (diagTx && dataActive)
+        tx8265.batch(awdlTx.data - previousData, queuedTotal() >= kIwmAwdlTxWindow);
+""" + anchor)
+anchor = '    root->setProperty("ITLAWDLIwmTxAggRuns", awdlTx.aggRuns, 32);'
+fields = ("PeerSubmitted Fallback StaRate AggStart DepthMax DepthAtLeast8 "
+          "Singles Multis MultiFrames MediaUS NoAck Retried RtsFailures "
+          "LastRate Ht Vht Legacy UnknownRate ActiveTicks Deferred Full NoPacket "
+          "BuildErrors Productive Batched Submitted TickIntervals TickUS DeferredUS").split()
+replace("mac80211.cpp", anchor, anchor + """
+    if (legacy8265 && awdlRxDiag && !com.sc_mqrx_supported) {
+""" + "".join(
+    f'        root->setProperty("ITLAWDLIwm8265Tx{name}", tx8265.{name[0].lower()+name[1:]}, 32);\n'
+    for name in fields
+) + "    }")
