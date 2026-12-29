@@ -101,8 +101,8 @@ replace("rx.cpp",anchor,anchor+"""
 anchor="        case IwmRxKind::Malformed:\n            ++rx.malformed;"
 replace("rx.cpp",anchor,anchor+"""
             if (!desc && legacy8265 && awdlRxDiag && !sc->sc_mqrx_supported) {
-                uint64_t ticks = 0, ns = 0;
-                clock_get_uptime(&ticks);
-                absolutetime_to_nanoseconds(ticks, &ns);
-                rx8265.reject(bytes, mbuf_len(m), ns);
+                uint64_t diag8265Uptime = 0, diag8265Ns = 0;
+                clock_get_uptime(&diag8265Uptime);
+                absolutetime_to_nanoseconds(diag8265Uptime, &diag8265Ns);
+                rx8265.reject(bytes, mbuf_len(m), diag8265Ns);
             }""")
