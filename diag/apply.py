@@ -2,16 +2,19 @@ from pathlib import Path
 from shutil import copyfile
 base = Path("itlwm/hal_iwm")
 copyfile("../diag/Legacy8265Stats.hpp", base/"Legacy8265Stats.hpp")
+copyfile("../diag/Amsdu8265Stats.hpp", base/"Amsdu8265Stats.hpp")
 def replace(file, anchor, code):
     p = base/file
     src = p.read_bytes()
     assert src.count(anchor.encode()) == 1, anchor
     p.write_bytes(src.replace(anchor.encode(), code.encode()))
 replace("ItlIwm.hpp", '#include "IwmAWDLRoc.hpp"', '''#include "IwmAWDLRoc.hpp"
-#include "Legacy8265Stats.hpp"''')
+#include "Legacy8265Stats.hpp"
+#include "Amsdu8265Stats.hpp"''')
 replace("ItlIwm.hpp", "    bool awdlRxDiag = false;", """    bool awdlRxDiag = false;
     bool legacy8265 = false;
-    Legacy8265Stats rx8265{};""")
+    Legacy8265Stats rx8265{};
+    Amsdu8265Stats amsdu8265{};""")
 case = "        case PCI_PRODUCT_INTEL_WL_8265_1:"
 replace("mac80211.cpp",case,case+"""
 #if defined(ITL_AWDL_NATIVE) && defined(AIRPORT_VTD)
@@ -97,7 +100,12 @@ replace("rx.cpp",anchor,anchor+"""
         controller->setProperty("ITLAWDLIwm8265GapIpPadCandidate", rx8265.byGap[Legacy8265Stats::BadIpPadCandidate], 32);
         controller->setProperty("ITLAWDLIwm8265BadUnclassified", rx8265.bad[Legacy8265Stats::BadUnclassified], 32);
         controller->setProperty("ITLAWDLIwm8265GapUnclassified", rx8265.byGap[Legacy8265Stats::BadUnclassified], 32);
-    }""")
+""" + "".join(
+    f'        controller->setProperty("ITLAWDLIwm8265Amsdu{name}", amsdu8265.{name[0].lower()+name[1:]}, 32);\n'
+    for name in ("Single", "Multi", "Subframes", "MaxCount", "ShortHeader", "ZeroLength",
+                 "Truncated", "Tail", "Limit", "AddressMismatch", "BadPayload", "Plain",
+                 "Wrapped", "Candidate", "Direct")
+) + "    }")
 anchor="        case IwmRxKind::Malformed:\n            ++rx.malformed;"
 replace("rx.cpp",anchor,anchor+"""
             if (!desc && legacy8265 && awdlRxDiag && !sc->sc_mqrx_supported) {
@@ -105,4 +113,5 @@ replace("rx.cpp",anchor,anchor+"""
                 clock_get_uptime(&diag8265Uptime);
                 absolutetime_to_nanoseconds(diag8265Uptime, &diag8265Ns);
                 rx8265.reject(bytes, mbuf_len(m), diag8265Ns);
+                amsdu8265.observe(bytes, mbuf_len(m));
             }""")
