@@ -34,7 +34,7 @@ jobs:
           cd build-sequoia
           exe=ForbiddenItlwm.kext/Contents/MacOS/ForbiddenItlwm
           plutil -lint ForbiddenItlwm.kext/Contents/Info.plist
-          lipo -verify_arch x86_64 "$exe"
+          lipo "$exe" -verify_arch x86_64
           for flag in -itlawdlrxdiag -itlawdlrxba; do
             LC_ALL=C grep -aFq -- "$flag" "$exe"
             echo "Verified $flag"
