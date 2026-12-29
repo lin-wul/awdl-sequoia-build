@@ -4,6 +4,7 @@ base = Path("itlwm/hal_iwm")
 copyfile("../diag/Legacy8265Stats.hpp", base/"Legacy8265Stats.hpp")
 copyfile("../diag/Amsdu8265Stats.hpp", base/"Amsdu8265Stats.hpp")
 copyfile("../diag/Tx8265Stats.hpp", base/"Tx8265Stats.hpp")
+copyfile("../diag/Discovery8265Stats.hpp", base/"Discovery8265Stats.hpp")
 def replace(file, anchor, code):
     p = base/file
     src = p.read_bytes()
@@ -17,7 +18,9 @@ replace("ItlIwm.hpp", "    bool awdlRxDiag = false;", """    bool awdlRxDiag = f
     bool legacy8265 = false;
     Legacy8265Stats rx8265{};
     Amsdu8265Stats amsdu8265{};
-    Tx8265Stats tx8265{};""")
+    Tx8265Stats tx8265{};
+    Discovery8265Stats discovery8265{};
+    Discovery8265Stats::Destination monitor8265[IWM_TX_RING_COUNT]{};""")
 case = "        case PCI_PRODUCT_INTEL_WL_8265_1:"
 replace("mac80211.cpp",case,case+"""
 #if defined(ITL_AWDL_NATIVE) && defined(AIRPORT_VTD)
@@ -25,16 +28,37 @@ replace("mac80211.cpp",case,case+"""
 #endif""")
 anchor="    const auto frame = inspectIwmRx(bytes, mbuf_len(m), channel, listen, sc->sc_awdl_addr);"
 replace("rx.cpp", anchor, """    auto frame = inspectIwmRx(bytes, mbuf_len(m), channel, listen, sc->sc_awdl_addr);
+    const bool diagDiscovery = !desc && legacy8265 && awdlRxDiag && !sc->sc_mqrx_supported;
     Amsdu8265Stats::Plan aggregate;
     if (frame.kind == IwmRxKind::Malformed && !desc && legacy8265 && !sc->sc_mqrx_supported &&
         mbuf_len(m) >= 26 && bytes[0] == 0x88 && (bytes[24] & 0x80)) {
-        amsdu8265.observe(bytes, mbuf_len(m), &aggregate);
+        amsdu8265.observe(bytes, mbuf_len(m), &aggregate, diagDiscovery);
         if (aggregate.count) {
             // One MPDU for sequence tracking, ROC policy, peer admission and sync.
             frame.kind = IwmRxKind::Data;
             frame.length = mbuf_len(m);
         }
+    }
+    Discovery8265Stats::Frame observed{};
+    if (diagDiscovery && (frame.kind == IwmRxKind::Data ||
+                          frame.kind == IwmRxKind::WrongChannel ||
+                          frame.kind == IwmRxKind::WrongAddress)) {
+        observed = aggregate.count ?
+            Discovery8265Stats::Frame{Discovery8265Stats::Unicast, aggregate.mdns} :
+            Discovery8265Stats::inspect(bytes, mbuf_len(m));
+        discovery8265.receive(observed);
     }""")
+for reason, line in (("WrongChannel", "            ++rx.wrong_channel;"),
+                     ("WrongAddress", "            ++rx.wrong_address;"),
+                     ("UnknownPeer", "        ++rx.data_unknown_peer;")):
+    indent = line[:len(line) - len(line.lstrip())]
+    replace("rx.cpp", line, line + f"\n{indent}if (observed.mdns) discovery8265.rxMdns{reason} += observed.mdns;")
+anchor = """            if (rocFrame && !rocData)
+                return true; // A listen-only or exploratory visit receives actions only."""
+replace("rx.cpp", anchor, """            if (rocFrame && !rocData) {
+                if (observed.mdns) discovery8265.rxMdnsListenOnly += observed.mdns;
+                return true;
+            }""")
 anchor="    const bool action = frame.kind == IwmRxKind::Action;"
 replace("rx.cpp",anchor,anchor+"""
     // Already classified as AWDL data. Observe before peer checks and handoff.
@@ -135,6 +159,7 @@ anchor="""        !copyIwmRxForNative(bytes, frame.length, static_cast<uint8_t *
 replace("rx.cpp", anchor, """        (!aggregate.count && !copyIwmRxForNative(bytes, frame.length,
             static_cast<uint8_t *>(mbuf_data(copy)), mbuf_trailingspace(copy)))) {
         if (aggregate.count) ++amsdu8265.failed;
+        if (observed.mdns) discovery8265.rxMdnsNoBuffer += observed.mdns;
         ++rx.no_buffer;""")
 anchor="    const size_t nativeLength = frame.length + kIwmRxFcsBytes;"
 replace("rx.cpp", anchor, """    if (aggregate.count) {
@@ -142,22 +167,47 @@ replace("rx.cpp", anchor, """    if (aggregate.count) {
                 mbuf_trailingspace(copy), [&](const uint8_t *part, size_t partLength) {
                     itlAWDLObserveData(getController(), part, partLength);
                     ++rx.data_handed_off;
-                }))
+                })) {
+            if (observed.mdns) discovery8265.rxMdnsNoBuffer += observed.mdns;
             ++rx.no_buffer;
+        } else if (observed.mdns) {
+            discovery8265.rxMdnsHandedOff += observed.mdns;
+        }
         mbuf_freem(copy);
         return true;
     }
 
 """ + anchor)
+anchor = "        itlAWDLObserveData(getController(), static_cast<const uint8_t *>(mbuf_data(copy)), nativeLength);"
+replace("rx.cpp", anchor, anchor + """
+        if (observed.mdns) discovery8265.rxMdnsHandedOff += observed.mdns;""")
 
+anchor = "    memcpy(((uint8_t *)tx) + sizeof(*tx), wh, hdrlen);"
+replace("mac80211.cpp", anchor, """#if defined(ITL_AWDL_NATIVE) && defined(AIRPORT_VTD)
+    // Inspect before mbuf_adj; count only after mapping succeeds.
+    const bool diagDiscovery = awdl && !rocLifetime && legacy8265 && awdlRxDiag && !sc->sc_mqrx_supported;
+    const auto observed = diagDiscovery && type == IEEE80211_FC0_TYPE_DATA ?
+        Discovery8265Stats::inspect(static_cast<const uint8_t *>(mbuf_data(m)), mbuf_len(m)) :
+        Discovery8265Stats::Frame{};
+#endif
+""" + anchor)
 anchor = "    iwm_update_sched(sc, ring->qid, ring->cur, tx->sta_id, le16toh(tx->len));"
 replace("mac80211.cpp", anchor, anchor + """
 #if defined(ITL_AWDL_NATIVE) && defined(AIRPORT_VTD)
-    if (awdl && !rocLifetime && legacy8265 && awdlRxDiag && !sc->sc_mqrx_supported &&
-        type == IEEE80211_FC0_TYPE_DATA && (flags & IWM_TX_CMD_FLG_ACK))
+    if (diagDiscovery) {
+        discovery8265.submit(observed);
+        // Overwrite on every reuse, including actions and fallback unicast.
+        if (qid == kIwmAwdlTxQueue) monitor8265[ring->cur] = observed.destination;
+    }
+    if (diagDiscovery && type == IEEE80211_FC0_TYPE_DATA && (flags & IWM_TX_CMD_FLG_ACK))
         tx8265.enqueue(awdlAgg, ring->queued + 1, flags & IWM_TX_CMD_FLG_STA_RATE,
                        flags & IWM_TX_CMD_FLG_AGG_START);
 #endif""")
+anchor = """        if (slot != index) {
+            // The scheduler reclaimed this entry without its own status."""
+replace("mac80211.cpp", anchor, """        if (qid == kIwmAwdlTxQueue && legacy8265 && awdlRxDiag && !sc->sc_mqrx_supported)
+            discovery8265.reclaim(monitor8265[slot], slot == index && ieee80211_is_data(entry.fc), ok, status);
+""" + anchor)
 anchor = """    if (qid == awdlAggQueue && awdlBaStaApplied &&
         awdlTx.generation == sc->sc_generation) {"""
 replace("mac80211.cpp", anchor, anchor + """
@@ -205,3 +255,24 @@ replace("mac80211.cpp", anchor, anchor + """
     f'        root->setProperty("ITLAWDLIwm8265Tx{name}", tx8265.{name[0].lower()+name[1:]}, 32);\n'
     for name in fields
 ) + "    }")
+
+anchor = '    controller->setProperty("ITLAWDLIwmAwSyncEnabled", awdlAwSyncEnabled);'
+fields = ("TxUnicast TxMulticast TxBroadcast TxMdns TxMulticastMdns "
+          "MulticastOK MulticastFailed MulticastNoStatus MulticastLastStatus "
+          "RxUnicast RxMulticast RxBroadcast RxMdns RxMdnsHandedOff RxMdnsWrongChannel "
+          "RxMdnsWrongAddress RxMdnsListenOnly RxMdnsUnknownPeer RxMdnsNoBuffer").split()
+replace("ItlIwm.cpp", anchor, anchor + """
+    if (legacy8265 && awdlRxDiag && !com.sc_mqrx_supported) {
+""" + "".join(
+    f'        controller->setProperty("ITLAWDLIwm8265D9{name}", discovery8265.{name[0].lower()+name[1:]}, 32);\n'
+    for name in fields
+) + """        const uint64_t sample = iwm_awdl_now_us();
+        const auto &schedule = awdlAwSyncSched;
+        const bool usable = awdlAwSyncEnabled && schedule.timingUsable(sample, false);
+        controller->setProperty("ITLAWDLIwm8265D9ListenChannel", iwm_awdl_rx_channel(), 32);
+        controller->setProperty("ITLAWDLIwm8265D9ScheduleUsable", usable);
+        controller->setProperty("ITLAWDLIwm8265D9PeerChannel", usable ? schedule.channelAt(sample) : 0, 32);
+        controller->setProperty("ITLAWDLIwm8265D9InAwStart", usable && schedule.inPresentAwStart(sample, kAwSyncWindowUS));
+        controller->setProperty("ITLAWDLIwm8265D9NextAwUS", usable ? schedule.usUntilPresentAw(sample, false) : 0, 64);
+        controller->setProperty("ITLAWDLIwm8265D9SampleUS", sample, 64);
+    }""")

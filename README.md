@@ -68,20 +68,43 @@ D6 沿用 D5 收发策略，新增 29 个发送诊断字段，覆盖调度、对
 
 D8 的监测窗口包含少量背景流量。窗口内 `Full` 增加 390，`CoexDataFailed` 增加 6，采样到的固件速率标志为 `57615` 和 `57613`。传输期间流量持续推进，系统记录的速率为 4,695,765 B/s。按文件大小和耗时计算，**D8 首测速率约为 D7 最快一次的 2.02 倍**。各次 RSSI 不同，且 D8 仅测一次，不能据此判断提速能否稳定复现。
 
-## 复测方法与后续建议
+## D9：定位 ASK 解析失败和传输停顿
 
-D6 实验使用的 AWDL 相关启动参数如下，仅列出与本次排查有关的部分：
+iPhone 打开 Wi-Fi 但未加入路由器时，iPhone → Mac 成功，Mac → iPhone 在 ASK 阶段报 `resolveFailure`。首轮出现 `missingEndpoint`，重试只看到 awdl0 IPv6 mDNS 组播查询。另一次上传停顿时，sharingd 记录 QUIC 将 awdl0 标为 `lossy` 后迁移至 en1。两种现象分开复测；**查询日志不能证明无线丢帧，迁移也不能证明驱动是原因**。
+
+D9 暂停吞吐优化，保留 D8 收发、聚合、速率和调度策略。沿用 D8 参数，不启用 VHT80 或接收端 BA：
 
 ```text
--itlawdliwm -itlawdliwmtx -itlawdlrxdiag -itlawdliwmba -itlawdliwmawsync -itlawdliwmht
+-itlawdliwm -itlawdliwmtx -itlawdlrxdiag -itlawdliwmba -itlawdliwmawsync -itlawdliwmht -itlv80lq -itlawdliwm2x2
 ```
 
-确认驱动加载、AWDL 信道（本次为 149）和功能开关。传输前、传输中、结束后分别采样，同一次启动内计算累计计数差值，峰值与开关单独记录。
+新字段前缀为 `ITLAWDLIwm8265D9`，仅在 AC 8265 旧路径开启 `-itlawdlrxdiag` 时发布。复用已有 IORegistry 发布周期，不逐帧打日志，不保存载荷、服务名或设备地址。
+
+| 字段（省略前缀） | 口径 |
+| --- | --- |
+| `Tx` / `Rx` + `Unicast`、`Multicast`、`Broadcast` | 按 802.11 目的地址互斥分类，六字节全 FF 单列广播。TX 为非 ROC 数据帧成功映射并提交到环；RX 为可解析的数据 MPDU，含后续拒收，D4 可拆聚合帧算一次。 |
+| `TxMdns`、`TxMulticastMdns`、`RxMdns` | IPv6 直接承载 UDP、长度一致、至少容纳 DNS 头、源或目的端口为 5353 的候选报文。第二项是发送组播子集。接收按数据报计，合格 A-MSDU 按子帧计。不解析 DNS 或 QUIC 内容，不覆盖 IPv6 扩展头、分片或不可解析帧。 |
+| `MulticastOK`、`MulticastFailed`、`MulticastLastStatus`、`MulticastNoStatus` | 所有组播，不限 mDNS。仅在当前代 monitor 队列有效回收范围内，单帧响应索引与在用组播数据槽匹配才计成功或失败，保留最近匹配状态码。一起回收但未匹配的组播记无状态；未完成、重置或多帧响应不推算结果。**固件成功不等于对端收到，组播不要求单播 ACK。** |
+| `RxMdnsHandedOff`、`RxMdns` + `WrongChannel`、`WrongAddress`、`ListenOnly`、`UnknownPeer`、`NoBuffer` | 分别表示调用原生观察接口，或在信道、地址、只监听访问、对端缓存、缓冲区分支被拦截。交接不代表系统解析成功。更早被过滤或无法安全辨认的包不归因给 mDNS；结合 `CoexRxMalformed` 和 D2、D4 字段看。 |
+| `SampleUS`、`ListenChannel`、`ScheduleUsable`、`PeerChannel`、`InAwStart`、`NextAwUS` | 发布时的单调时钟微秒、监听信道、对端时序是否已知且新鲜、预测信道、是否处于同信道 AW 开头 2 ms、距下次同信道 AW 开始的微秒数。不可用时预测值为 0/否，等待值 0 也可能是未找到窗口。结合 `IwmAwSyncKnown/StaleUS/Present/Defer/Late/Resets` 看；这是调度器快照，不是实测对端在线，也不是忙时发送限制。 |
+
+### 复测与时间对齐
+
+固定位置、信道和 iPhone 联网状态，先记录空闲基线，再分别测试首次发送、重试、反向发送和同一随机 ZIP 长传。记下每次点击、ASK、停顿和结束的本机时间。一个终端持续采样，结束后再留数秒，按 Ctrl-C 停止：
 
 ```sh
 kmutil showloaded | grep -i ForbiddenItlwm
-ioreg -l -w0 | grep -E '"ITLAWDLIwm8265|"ITLAWDLIwm(Ht|Lq|BaEnabled|BaAccepted|RxBaEnabled|Mimo2x2|Vht80)|"ITLAWDLCoex(Channel|DataFailed|Faults|RxMalformed)"'
+while :; do
+  date '+%Y-%m-%d %H:%M:%S %z'
+  ioreg -l -w0 | grep -E '"ITLAWDLIwm(8265(D9|Tx|Amsdu)|AwSync|Tx(Queued|AggQueued|SubmitErrors|NoStatus|AgeMS|DataAgeMS)|Ht|Lq|BaEnabled|BaAccepted|RxBaEnabled|Mimo2x2|Vht80)|"ITLAWDLCoex(Channel|DataFailed|Faults|RxMalformed)"'
+  sleep 1
+done | tee d9-samples.txt
 ```
 
-1. 固定设备位置、信道和测试文件，在相近 RSSI 下交替复测 D7、D8，比较多次发送的耗时、速率波动、聚合计数和停顿情况。
-2. 在 D8 下用同一文件验证 iPhone → Mac，核对接收耗时和文件完整性，并检查拆包失败、异常拒收与固件故障增量。
+另一个终端用本机统一日志定位事件，只摘录时间和事件类别，不导出原始日志、地址或名称：
+
+```sh
+log stream --style compact --level info --predicate 'process == "sharingd" AND (eventMessage CONTAINS[c] "resolveFailure" OR eventMessage CONTAINS[c] "missingEndpoint" OR eventMessage CONTAINS[c] "lossy" OR eventMessage CONTAINS[c] "migrat" OR eventMessage CONTAINS[c] "QUIC")'
+```
+
+用 `date` 的本地时间与 sharingd 时间对齐，`SampleUS` 只用于判断快照是否刷新、计算间隔，不能直接当墙钟。仅比较同一启动、同一计数周期内的增量，跨重置或回绕重新取基线。ASK 先看组播提交、匹配响应及接收交接/拒收；停顿则看事件前后数秒的提交、队列深度、失败、延迟和窗口变化。采样并非原子快照，可能漏过短暂变化；背景流量、其他对端和日志隐私过滤都会影响判断，无法据此关联到某一条查询或 QUIC 包。

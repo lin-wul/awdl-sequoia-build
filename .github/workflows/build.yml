@@ -41,6 +41,8 @@ jobs:
           ./test_d4
           clang++ -std=c++14 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all diag/test_d6.cpp -o test_d6
           ./test_d6
+          clang++ -std=c++14 -Wall -Wextra -Werror -isystem src/include -fsanitize=address,undefined -fno-sanitize-recover=all diag/test_d9.cpp -o test_d9
+          ./test_d9
           cd src
           python3 ../diag/apply.py
           git diff --stat
@@ -60,6 +62,11 @@ jobs:
           while read -r field; do
             LC_ALL=C grep -aFq -- "$field" "$exe"
           done < tx-fields.txt
+          grep -o 'ITLAWDLIwm8265D9[A-Za-z0-9]*' ../itlwm/hal_iwm/ItlIwm.cpp | sort -u > d9-fields.txt
+          test "$(wc -l < d9-fields.txt)" -eq 25
+          while read -r field; do
+            LC_ALL=C grep -aFq -- "$field" "$exe"
+          done < d9-fields.txt
           for field in Single Multi Subframes MaxCount ShortHeader ZeroLength Truncated Tail Limit AddressMismatch BadPayload Plain Wrapped Candidate Direct Split HandedOff Failed; do
             LC_ALL=C grep -aFq -- "ITLAWDLIwm8265Amsdu$field" "$exe"
           done
@@ -71,10 +78,10 @@ jobs:
           printf '%s\n' "https://github.com/tfytdyit/ForbiddenItlwm-iwm-old/tree/$DRIVER" "https://github.com/acidanthera/MacKernelSDK/tree/$SDK" "https://github.com/lin-wul/awdl-sequoia-build/tree/$GITHUB_SHA/diag" > SOURCES.txt
           shasum -a 256 "$exe" ForbiddenItlwm.kext/Contents/Info.plist > SHA256SUMS
           cat SHA256SUMS
-          tar -czf ../../ForbiddenItlwm-Sequoia-TX8265-D6.tar.gz ForbiddenItlwm.kext LICENSE iwlwifi-firmware-license SOURCES.txt SHA256SUMS tx-fields.txt
+          tar -czf ../../ForbiddenItlwm-Sequoia-AWDL8265-D9.tar.gz ForbiddenItlwm.kext LICENSE iwlwifi-firmware-license SOURCES.txt SHA256SUMS tx-fields.txt d9-fields.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: ForbiddenItlwm-Sequoia-TX8265-D6
-          path: ForbiddenItlwm-Sequoia-TX8265-D6.tar.gz
+          name: ForbiddenItlwm-Sequoia-AWDL8265-D9
+          path: ForbiddenItlwm-Sequoia-AWDL8265-D9.tar.gz
           if-no-files-found: error
           retention-days: 7

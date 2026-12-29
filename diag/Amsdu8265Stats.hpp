@@ -3,6 +3,7 @@
 #include <AWDLIwmReceive.hpp>
 #include <AWDLAmsdu.hpp>
 #include "Legacy8265Stats.hpp"
+#include "Discovery8265Stats.hpp"
 
 struct Amsdu8265Stats {
     uint32_t single, multi, subframes, maxCount;
@@ -13,11 +14,11 @@ struct Amsdu8265Stats {
     // Local to one gated RX call. Publish the count only after full validation.
     struct Plan {
         uint16_t sizes[64];
-        unsigned count = 0, largest = 0;
+        unsigned count = 0, largest = 0, mdns = 0;
     };
 
-    void observe(const uint8_t *frame, unsigned length, Plan *plan = nullptr) {
-        if (plan) plan->count = plan->largest = 0;
+    void observe(const uint8_t *frame, unsigned length, Plan *plan = nullptr, bool discovery = false) {
+        if (plan) plan->count = plan->largest = plan->mdns = 0;
         if (Legacy8265Stats::reason(frame, length) != Legacy8265Stats::BadAmsdu) return;
         const uint8_t *p = frame + 26;
         unsigned left = length - 26;
@@ -41,10 +42,11 @@ struct Amsdu8265Stats {
             if (__builtin_memcmp(p, frame + 4, 12)) mismatch = true;
             if (ItlAWDL::parseIPv6DataPayload(p + 14, size, &ip) != ItlAWDL::ParseResult::Valid)
                 invalid = true;
-            else if (ip.lowLatency)
-                hasPlain = true;
-            else if (ItlAWDL::hasOuterDataHeader(p + 14, size))
-                hasWrapper = true;
+            else {
+                if (discovery && plan && Discovery8265Stats::mdns(ip)) ++plan->mdns;
+                if (ip.lowLatency) hasPlain = true;
+                else if (ItlAWDL::hasOuterDataHeader(p + 14, size)) hasWrapper = true;
+            }
             ++count;
             const unsigned used = 14 + size;
             left -= used;
