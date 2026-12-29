@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/build.yml']
+    paths: ['.github/workflows/build.yml', 'diag/**']
 permissions: {}
 jobs:
   build:
@@ -25,6 +25,17 @@ jobs:
           }
           fetch_source src tfytdyit/ForbiddenItlwm-iwm-old "$DRIVER"
           fetch_source src/MacKernelSDK acidanthera/MacKernelSDK "$SDK"
+          fetch_source project lin-wul/awdl-sequoia-build "$GITHUB_SHA"
+          cp -R project/diag .
+      - name: Test legacy sequence tracking and apply instrumentation
+        shell: bash
+        run: |
+          set -euo pipefail
+          clang++ -std=c++14 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all diag/test.cpp -o test8265
+          ./test8265
+          cd src
+          python3 ../diag/apply.py
+          git diff --stat
       - name: Build x86_64 and verify RX flags
         working-directory: src
         shell: bash
@@ -35,18 +46,18 @@ jobs:
           exe=ForbiddenItlwm.kext/Contents/MacOS/ForbiddenItlwm
           plutil -lint ForbiddenItlwm.kext/Contents/Info.plist
           lipo "$exe" -verify_arch x86_64
-          for flag in -itlawdlrxdiag -itlawdlrxba; do
+          for flag in -itlawdlrxdiag -itlawdlrxba ITLAWDLIwm8265Frames ITLAWDLIwm8265Duplicates ITLAWDLIwm8265Pending ITLAWDLIwm8265Recovered; do
             LC_ALL=C grep -aFq -- "$flag" "$exe"
             echo "Verified $flag"
           done
           cp -R ../LICENSE ../iwlwifi-firmware-license .
-          printf '%s\n' "https://github.com/tfytdyit/ForbiddenItlwm-iwm-old/tree/$DRIVER" "https://github.com/acidanthera/MacKernelSDK/tree/$SDK" > SOURCES.txt
+          printf '%s\n' "https://github.com/tfytdyit/ForbiddenItlwm-iwm-old/tree/$DRIVER" "https://github.com/acidanthera/MacKernelSDK/tree/$SDK" "https://github.com/lin-wul/awdl-sequoia-build/tree/$GITHUB_SHA/diag" > SOURCES.txt
           shasum -a 256 "$exe" ForbiddenItlwm.kext/Contents/Info.plist > SHA256SUMS
           cat SHA256SUMS
-          tar -czf ../../ForbiddenItlwm-Sequoia-RX-0540614.tar.gz ForbiddenItlwm.kext LICENSE iwlwifi-firmware-license SOURCES.txt SHA256SUMS
+          tar -czf ../../ForbiddenItlwm-Sequoia-RX8265-D1.tar.gz ForbiddenItlwm.kext LICENSE iwlwifi-firmware-license SOURCES.txt SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: ForbiddenItlwm-Sequoia-RX-0540614
-          path: ForbiddenItlwm-Sequoia-RX-0540614.tar.gz
+          name: ForbiddenItlwm-Sequoia-RX8265-D1
+          path: ForbiddenItlwm-Sequoia-RX8265-D1.tar.gz
           if-no-files-found: error
           retention-days: 7
