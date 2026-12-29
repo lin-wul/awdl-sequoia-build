@@ -7,7 +7,7 @@ on:
 permissions: {}
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 20
     env:
       DRIVER: 0540614764c49abba36532c0d2d7cf01e68df804
