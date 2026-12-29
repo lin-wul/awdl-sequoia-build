@@ -20,6 +20,18 @@ replace("mac80211.cpp",case,case+"""
 #if defined(ITL_AWDL_NATIVE) && defined(AIRPORT_VTD)
             legacy8265 = true;
 #endif""")
+anchor="    const auto frame = inspectIwmRx(bytes, mbuf_len(m), channel, listen, sc->sc_awdl_addr);"
+replace("rx.cpp", anchor, """    auto frame = inspectIwmRx(bytes, mbuf_len(m), channel, listen, sc->sc_awdl_addr);
+    Amsdu8265Stats::Plan aggregate;
+    if (frame.kind == IwmRxKind::Malformed && !desc && legacy8265 && !sc->sc_mqrx_supported &&
+        mbuf_len(m) >= 26 && bytes[0] == 0x88 && (bytes[24] & 0x80)) {
+        amsdu8265.observe(bytes, mbuf_len(m), &aggregate);
+        if (aggregate.count) {
+            // One MPDU for sequence tracking, ROC policy, peer admission and sync.
+            frame.kind = IwmRxKind::Data;
+            frame.length = mbuf_len(m);
+        }
+    }""")
 anchor="    const bool action = frame.kind == IwmRxKind::Action;"
 replace("rx.cpp",anchor,anchor+"""
     // Already classified as AWDL data. Observe before peer checks and handoff.
@@ -104,7 +116,7 @@ replace("rx.cpp",anchor,anchor+"""
     f'        controller->setProperty("ITLAWDLIwm8265Amsdu{name}", amsdu8265.{name[0].lower()+name[1:]}, 32);\n'
     for name in ("Single", "Multi", "Subframes", "MaxCount", "ShortHeader", "ZeroLength",
                  "Truncated", "Tail", "Limit", "AddressMismatch", "BadPayload", "Plain",
-                 "Wrapped", "Candidate", "Direct")
+                 "Wrapped", "Candidate", "Direct", "Split", "HandedOff", "Failed")
 ) + "    }")
 anchor="        case IwmRxKind::Malformed:\n            ++rx.malformed;"
 replace("rx.cpp",anchor,anchor+"""
@@ -113,5 +125,24 @@ replace("rx.cpp",anchor,anchor+"""
                 clock_get_uptime(&diag8265Uptime);
                 absolutetime_to_nanoseconds(diag8265Uptime, &diag8265Ns);
                 rx8265.reject(bytes, mbuf_len(m), diag8265Ns);
-                amsdu8265.observe(bytes, mbuf_len(m));
             }""")
+anchor="""        !copyIwmRxForNative(bytes, frame.length, static_cast<uint8_t *>(mbuf_data(copy)),
+                           mbuf_trailingspace(copy))) {
+        ++rx.no_buffer;"""
+replace("rx.cpp", anchor, """        (!aggregate.count && !copyIwmRxForNative(bytes, frame.length,
+            static_cast<uint8_t *>(mbuf_data(copy)), mbuf_trailingspace(copy)))) {
+        if (aggregate.count) ++amsdu8265.failed;
+        ++rx.no_buffer;""")
+anchor="    const size_t nativeLength = frame.length + kIwmRxFcsBytes;"
+replace("rx.cpp", anchor, """    if (aggregate.count) {
+        if (!amsdu8265.deliver(aggregate, bytes, static_cast<uint8_t *>(mbuf_data(copy)),
+                mbuf_trailingspace(copy), [&](const uint8_t *part, size_t partLength) {
+                    itlAWDLObserveData(getController(), part, partLength);
+                    ++rx.data_handed_off;
+                }))
+            ++rx.no_buffer;
+        mbuf_freem(copy);
+        return true;
+    }
+
+""" + anchor)

@@ -37,6 +37,8 @@ jobs:
           ./test_d2
           clang++ -std=c++14 -Wall -Wextra -Werror -isystem src/include -fsanitize=address,undefined -fno-sanitize-recover=all diag/test_d3.cpp -o test_d3
           ./test_d3
+          clang++ -std=c++14 -Wall -Wextra -Werror -isystem src/include -fsanitize=address,undefined -fno-sanitize-recover=all diag/test_d4.cpp -o test_d4
+          ./test_d4
           cd src
           python3 ../diag/apply.py
           git diff --stat
@@ -51,7 +53,7 @@ jobs:
           plutil -lint ForbiddenItlwm.kext/Contents/Info.plist
           lipo "$exe" -verify_arch x86_64
           dwarfdump --uuid "$exe"
-          for field in Single Multi Subframes MaxCount ShortHeader ZeroLength Truncated Tail Limit AddressMismatch BadPayload Plain Wrapped Candidate Direct; do
+          for field in Single Multi Subframes MaxCount ShortHeader ZeroLength Truncated Tail Limit AddressMismatch BadPayload Plain Wrapped Candidate Direct Split HandedOff Failed; do
             LC_ALL=C grep -aFq -- "ITLAWDLIwm8265Amsdu$field" "$exe"
           done
           for flag in -itlawdlrxdiag -itlawdlrxba ITLAWDLIwm8265Frames ITLAWDLIwm8265Duplicates ITLAWDLIwm8265Pending ITLAWDLIwm8265Recovered ITLAWDLIwm8265MalMatched ITLAWDLIwm8265BadAmsdu ITLAWDLIwm8265GapIpTruncated; do
@@ -62,10 +64,10 @@ jobs:
           printf '%s\n' "https://github.com/tfytdyit/ForbiddenItlwm-iwm-old/tree/$DRIVER" "https://github.com/acidanthera/MacKernelSDK/tree/$SDK" "https://github.com/lin-wul/awdl-sequoia-build/tree/$GITHUB_SHA/diag" > SOURCES.txt
           shasum -a 256 "$exe" ForbiddenItlwm.kext/Contents/Info.plist > SHA256SUMS
           cat SHA256SUMS
-          tar -czf ../../ForbiddenItlwm-Sequoia-RX8265-D3.tar.gz ForbiddenItlwm.kext LICENSE iwlwifi-firmware-license SOURCES.txt SHA256SUMS
+          tar -czf ../../ForbiddenItlwm-Sequoia-RX8265-D4.tar.gz ForbiddenItlwm.kext LICENSE iwlwifi-firmware-license SOURCES.txt SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: ForbiddenItlwm-Sequoia-RX8265-D3
-          path: ForbiddenItlwm-Sequoia-RX8265-D3.tar.gz
+          name: ForbiddenItlwm-Sequoia-RX8265-D4
+          path: ForbiddenItlwm-Sequoia-RX8265-D4.tar.gz
           if-no-files-found: error
           retention-days: 7
