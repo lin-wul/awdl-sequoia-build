@@ -1,6 +1,6 @@
 # Intel AC 8265 的 AirDrop 诊断与 Sequoia 驱动构建
 
-本仓库记录 MateBook X Pro 2018（MACH-W29、Intel AC 8265）在 macOS Sequoia 15.8.5 上的 AWDL 排查过程。**D4 修复了接收时误拒正常 A-MSDU 聚合帧的问题；Mac → iPhone 的发送速度仍待排查。** D6 只增加诊断，D7 是尚未实测的单变量方案。
+本仓库记录 MateBook X Pro 2018（MACH-W29、Intel AC 8265）在 macOS Sequoia 15.8.5 上的 AWDL 排查过程。D4 修复了接收时误拒正常 A-MSDU 聚合帧的问题。Mac → iPhone 方向，D7 启用 LQ 速率表后观察到多帧响应，**D8 增开 2×2 MIMO 后首测达到 4.68 MB/s**，尚需复测和反向验证。
 
 [构建工作流](.github/workflows/build.yml) 固定上游 ForbiddenItlwm 修订版 `0540614764c49abba36532c0d2d7cf01e68df804`，运行 [diag](diag) 中的测试，通过 [apply.py](diag/apply.py) 应用改动，仅构建并校验 Sequoia x86_64 驱动，不提供整套 EFI。
 
@@ -27,6 +27,9 @@ D4 仅处理 AC 8265 旧接收路径中符合条件的单播 A-MSDU。保留信�
 | D4 | iPhone → Mac | 48.016 秒 | 2.08 MB/s | — |
 | D5 | Mac → iPhone | 147.073 秒 | 0.680 MB/s | −43 dBm |
 | D6 | Mac → iPhone | 91.416 秒 | 1.094 MB/s | −41 dBm |
+| D7 首测 | Mac → iPhone | 57.087 秒 | 1.75 MB/s | −40 dBm |
+| D7 复测 | Mac → iPhone | 43.200 秒 | 2.31 MB/s | −34 dBm |
+| D8 首测 | Mac → iPhone | 21.351 秒 | 4.68 MB/s | −43 dBm |
 
 D4 的随机 ZIP 首次发送失败，重试成功。反向接收也曾在连接终止后留下 0 字节文件，当时没有拆包失败、异常拒收或固件故障。后续回传成功，**0 字节问题暂缓排查**，原因未定。
 
@@ -49,7 +52,23 @@ D6 沿用 D5 收发策略，新增 29 个发送诊断字段，覆盖调度、对
 
 17:36:54 至 17:37:13 的采样点上，提交数不变、队列为空。仅凭这些采样无法确定停顿原因，也不能认定队列始终有数据可发。**D6 是纯诊断版本，单次测速快于 D5 不证明性能已优化。**
 
-## 复测方法与 D7 计划
+## D7 与 D8：验证速率表和双流发送
+
+两轮配置都沿用 D6 驱动，保持 HT 和发送端 Block Ack 开启，VHT80 和接收端 Block Ack 关闭。D7 仅在 D6 基础上追加 `-itlv80lq`；D8 仅在 D7 基础上追加 `-itlawdliwm2x2`。
+
+三次发送均成功，固件故障增量均为 0。与 D6 不同，D7 两次测试都观察到使用 `STA_RATE` 的提交和固件多帧响应，D8 也延续了这一现象。
+
+| 测试 | 传输时间 | `StaRate` | `Multis` | `MultiFrames` | BA 已确认帧数 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| D7 首测 | 17:49:48.371–17:50:45.458 | 75,027 | 10,935 | 96,391 | 74,475 |
+| D7 复测 | 17:52:11.562–17:52:54.762 | 80,929 | 10,392 | 100,324 | 80,445 |
+| D8 首测 | 17:58:50.817–17:59:12.168 | 84,522 | 8,562 | 115,455 | 84,191 |
+
+`Multis` 统计多帧响应次数，`MultiFrames` 累计这些响应中的发送帧次，未去重。BA 确认数与发送帧次的比值不能用来推算文件丢包率。
+
+D8 的监测窗口包含少量背景流量。窗口内 `Full` 增加 390，`CoexDataFailed` 增加 6，采样到的固件速率标志为 `57615` 和 `57613`。传输期间流量持续推进，系统记录的速率为 4,695,765 B/s。按文件大小和耗时计算，**D8 首测速率约为 D7 最快一次的 2.02 倍**。各次 RSSI 不同，且 D8 仅测一次，不能据此判断提速能否稳定复现。
+
+## 复测方法与后续建议
 
 D6 实验使用的 AWDL 相关启动参数如下，仅列出与本次排查有关的部分：
 
@@ -64,4 +83,5 @@ kmutil showloaded | grep -i ForbiddenItlwm
 ioreg -l -w0 | grep -E '"ITLAWDLIwm8265|"ITLAWDLIwm(Ht|Lq|BaEnabled|BaAccepted|RxBaEnabled|Mimo2x2|Vht80)|"ITLAWDLCoex(Channel|DataFailed|Faults|RxMalformed)"'
 ```
 
-**D7 尚未实测。** 计划沿用 D6 驱动，仅追加 `-itlv80lq`，保留发送端 Block Ack、HT 和其他设置。先核对 LQ 速率表是否启用、`StaRate` 是否增加，以验证发送请求是否使用 `STA_RATE`。再用同一随机 ZIP 重复 Mac → iPhone 测试，对比多帧响应、队列深度、停顿和端到端速率。
+1. 固定设备位置、信道和测试文件，在相近 RSSI 下交替复测 D7、D8，比较多次发送的耗时、速率波动、聚合计数和停顿情况。
+2. 在 D8 下用同一文件验证 iPhone → Mac，核对接收耗时和文件完整性，并检查拆包失败、异常拒收与固件故障增量。
