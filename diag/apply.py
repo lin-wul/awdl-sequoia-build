@@ -2,16 +2,19 @@ from pathlib import Path
 from shutil import copyfile
 base = Path("itlwm/hal_iwm")
 copyfile("../diag/Legacy8265Stats.hpp", base/"Legacy8265Stats.hpp")
+copyfile("../diag/AmsduDiag.hpp", base/"AmsduDiag.hpp")
 def replace(file, anchor, code):
     p = base/file
     src = p.read_bytes()
     assert src.count(anchor.encode()) == 1, anchor
     p.write_bytes(src.replace(anchor.encode(), code.encode()))
 replace("ItlIwm.hpp", '#include "IwmAWDLRoc.hpp"', '''#include "IwmAWDLRoc.hpp"
-#include "Legacy8265Stats.hpp"''')
+#include "Legacy8265Stats.hpp"
+#include "AmsduDiag.hpp"''')
 replace("ItlIwm.hpp", "    bool awdlRxDiag = false;", """    bool awdlRxDiag = false;
     bool legacy8265 = false;
-    Legacy8265Stats rx8265{};""")
+    Legacy8265Stats rx8265{};
+    ItlAWDL::AmsduDiag amsdu8265{};""")
 case = "        case PCI_PRODUCT_INTEL_WL_8265_1:"
 replace("mac80211.cpp",case,case+"""
 #if defined(ITL_AWDL_NATIVE) && defined(AIRPORT_VTD)
@@ -72,6 +75,14 @@ replace("rx.cpp",anchor,anchor+"""
         controller->setProperty("ITLAWDLIwm8265BadOrdered", rx8265.bad[Legacy8265Stats::BadOrdered], 32);
         controller->setProperty("ITLAWDLIwm8265GapOrdered", rx8265.byGap[Legacy8265Stats::BadOrdered], 32);
         controller->setProperty("ITLAWDLIwm8265BadAmsdu", rx8265.bad[Legacy8265Stats::BadAmsdu], 32);
+        controller->setProperty("ITLAWDLIwm8265Amsdutotal", amsdu8265.total, 32);
+        controller->setProperty("ITLAWDLIwm8265Amsdusingle", amsdu8265.single, 32);
+        controller->setProperty("ITLAWDLIwm8265Amsduaggregate", amsdu8265.aggregate, 32);
+        controller->setProperty("ITLAWDLIwm8265Amsduambiguous", amsdu8265.ambiguous, 32);
+        controller->setProperty("ITLAWDLIwm8265Amsduinvalid", amsdu8265.invalid, 32);
+        controller->setProperty("ITLAWDLIwm8265Amsdusubframes", amsdu8265.subframes, 32);
+        controller->setProperty("ITLAWDLIwm8265AmsduaddressMismatch", amsdu8265.addressMismatch, 32);
+        controller->setProperty("ITLAWDLIwm8265AmsduoneSubframe", amsdu8265.oneSubframe, 32);
         controller->setProperty("ITLAWDLIwm8265GapAmsdu", rx8265.byGap[Legacy8265Stats::BadAmsdu], 32);
         controller->setProperty("ITLAWDLIwm8265BadShortPayload", rx8265.bad[Legacy8265Stats::BadShortPayload], 32);
         controller->setProperty("ITLAWDLIwm8265GapShortPayload", rx8265.byGap[Legacy8265Stats::BadShortPayload], 32);
@@ -105,4 +116,5 @@ replace("rx.cpp",anchor,anchor+"""
                 clock_get_uptime(&diag8265Uptime);
                 absolutetime_to_nanoseconds(diag8265Uptime, &diag8265Ns);
                 rx8265.reject(bytes, mbuf_len(m), diag8265Ns);
+                amsdu8265.observe(bytes, mbuf_len(m));
             }""")
