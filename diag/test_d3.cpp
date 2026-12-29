@@ -1,7 +1,6 @@
 #include <cstdio>
 #include <cstdlib>
-#define CHECK(expr) do { if (!(expr)) { std::fprintf(stderr, "CHECK failed at line %d: %s
-", __LINE__, #expr); std::exit(1); } } while (0)
+#define CHECK(expr) do { if (!(expr)) { std::fprintf(stderr, "CHECK failed at line %d: %s\n", __LINE__, #expr); std::exit(1); } } while (0)
 #include <cstring>
 #include <AWDLIwmReceive.hpp>
 #include <AWDLAmsdu.hpp>
