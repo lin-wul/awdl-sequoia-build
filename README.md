@@ -1,6 +1,6 @@
 # Intel AC 8265 的 AirDrop 诊断与 Sequoia 驱动构建
 
-本仓库记录 MateBook X Pro 2018（MACH-W29、Intel AC 8265）在 macOS Sequoia 15.8.5 上的 AWDL 排查过程。D4 修复了接收时误拒正常 A-MSDU 聚合帧的问题。Mac → iPhone 方向，D7 启用 LQ 速率表后观察到多帧响应，**D8 增开 2×2 MIMO 后首测达到 4.68 MB/s**，尚需复测和反向验证。
+本仓库记录 MateBook X Pro 2018（MACH-W29、Intel AC 8265）在 macOS Sequoia 15.8.5 上的 AWDL 排查过程。D4 修复了接收时误拒正常 A-MSDU 聚合帧的问题。D7 启用 LQ 速率表后观察到多帧响应，D8 增开 2×2 MIMO 后双向传输成功，但 Mac → iPhone 仍有间歇停顿和 ASK 解析失败。**D9 仅增加诊断，尚未实测。**
 
 [构建工作流](.github/workflows/build.yml) 固定上游 ForbiddenItlwm 修订版 `0540614764c49abba36532c0d2d7cf01e68df804`，运行 [diag](diag) 中的测试，通过 [apply.py](diag/apply.py) 应用改动，仅构建并校验 Sequoia x86_64 驱动，不提供整套 EFI。
 
@@ -66,11 +66,19 @@ D6 沿用 D5 收发策略，新增 29 个发送诊断字段，覆盖调度、对
 
 `Multis` 统计多帧响应次数，`MultiFrames` 累计这些响应中的发送帧次，未去重。BA 确认数与发送帧次的比值不能用来推算文件丢包率。
 
-D8 的监测窗口包含少量背景流量。窗口内 `Full` 增加 390，`CoexDataFailed` 增加 6，采样到的固件速率标志为 `57615` 和 `57613`。传输期间流量持续推进，系统记录的速率为 4,695,765 B/s。按文件大小和耗时计算，**D8 首测速率约为 D7 最快一次的 2.02 倍**。各次 RSSI 不同，且 D8 仅测一次，不能据此判断提速能否稳定复现。
+D8 首测的监测窗口包含少量背景流量。窗口内 `Full` 增加 390，`CoexDataFailed` 增加 6，采样到的固件速率标志为 `57615` 和 `57613`。传输期间流量持续推进，系统记录的速率为 4,695,765 B/s。按文件大小和耗时计算，**D8 首测速率约为 D7 最快一次的 2.02 倍**。各次 RSSI 不同，单次提速不代表稳定表现。
+
+### D8 复测：停顿和路径迁移
+
+同一份 100,000,000 字节测试件，以下速率取自 sharingd（十进制 MB/s）。Mac → iPhone 为 2.67，iPhone → Mac 为 6.42，回传文件哈希与已有测试件一致。
+
+随后三轮 Mac → iPhone 分别为 **9.55、10.48、1.16 MB/s**。第三轮最长进度间隔 32.18 秒，其中一个 20 秒窗口内 `ActiveTicks` +2,707、`NoPacket` +2,653、`PeerSubmitted` +3。可见调度仍在运行，多数活跃轮次没有取到首包；无法仅凭这些计数确定上层停顿原因。
+
+关闭 iPhone 的 iCloud Drive 后仍有停顿，耗时 98.18 秒，速率 1.02 MB/s。QUIC 两次触发黑洞检测，19:55:46.685 将 awdl0 标为 `lossy` 并迁移至 en1，最终路径为 `localWiFi`。**这不是纯 AWDL 速率，迁移也不能证明驱动是原因。**
 
 ## D9：定位 ASK 解析失败和传输停顿
 
-iPhone 打开 Wi-Fi 但未加入路由器时，iPhone → Mac 成功，Mac → iPhone 在 ASK 阶段报 `resolveFailure`。首轮出现 `missingEndpoint`，重试只看到 awdl0 IPv6 mDNS 组播查询。另一次上传停顿时，sharingd 记录 QUIC 将 awdl0 标为 `lossy` 后迁移至 en1。两种现象分开复测；**查询日志不能证明无线丢帧，迁移也不能证明驱动是原因**。
+D8 下，iPhone 打开 Wi-Fi 但未关联路由器时，Mac → iPhone 首轮在 ASK 阶段报 `resolveFailure`，随后出现 `missingEndpoint`，传输 0 字节。反向发送成功，再次正向发送仍报 `resolveFailure`。重试时看到 awdl0 IPv6 mDNS 组播查询，相应日志中未见回包，**不能据此认定无线丢包**。
 
 D9 暂停吞吐优化，保留 D8 收发、聚合、速率和调度策略。沿用 D8 参数，不启用 VHT80 或接收端 BA：
 
