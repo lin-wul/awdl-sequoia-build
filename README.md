@@ -1,6 +1,6 @@
 # Intel AC 8265 的 AirDrop 诊断与 Sequoia 驱动构建
 
-[V1.7（D8）实机检查记录](docs/V1.7-diagnostics.md) 包含完整启动参数、MX150 断电检查、ACPI 唤醒事件和复测建议。标签保留原始驱动基线。
+MateBook X Pro 2018 的内置 SSD 当前安装并使用已发布的 [V1.7](https://github.com/lin-wul/awdl-sequoia-build/tree/V1.7)，对应 D8 配置。此前从 U 盘启动的检查记录包含完整启动参数、MX150 供电检查、ACPI 唤醒事件和复测建议。[V1.7（D8）实机检查记录](docs/V1.7-diagnostics.md)
 
 本仓库记录 MateBook X Pro 2018（MACH-W29、Intel AC 8265）在 macOS Sequoia 15.8.5 上的 AWDL 排查过程。D4 修复了接收时误拒正常 A-MSDU 聚合帧的问题。Mac → iPhone 方向，D7 启用 LQ 速率表后观察到多帧响应，**D8 增开 2×2 MIMO 后首测达到 4.68 MB/s**，尚需复测和反向验证。
 
@@ -8,7 +8,7 @@
 
 ## 接收：从序号缺口到软件拆包
 
-V1.7-beta 下双方可以互相发现，Mac 能向 iPhone 发送，但反向传照片时常超时，进度条满后也可能无法结束。测试与内置盘的稳定版 V1.6 分开进行。此前开启接收端 Block Ack（`-itlawdlrxba`）曾出现 `firmware-sw-error`，后续保持关闭。
+早期测试 V1.7-beta 时，内置 SSD 仍运行 V1.6。测试中双方可以互相发现，Mac 能向 iPhone 发送，但反向传照片时常超时，进度条满后也可能无法结束。此前开启接收端 Block Ack（`-itlawdlrxba`）曾出现 `firmware-sw-error`，后续保持关闭。
 
 | 阶段 | 方法与结果 |
 | --- | --- |
